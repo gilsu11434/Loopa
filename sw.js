@@ -1,5 +1,5 @@
 const prefix='loopa:'+self.registration.scope+':';
-const key=prefix+'1.1.0';
+const key=prefix+'1.2.0';
 const files=['./','index.html','app.js','style.css','manifest.webmanifest','icon180.png','icon192.png','icon512.png',...Array.from({length:4},(_,i)=>['a'+i+'.jpg','t'+i+'.mp3']).flat()];
 const urls=new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener('install',e=>e.waitUntil((async()=>{
