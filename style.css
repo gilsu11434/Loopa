@@ -140,3 +140,10 @@ h2{font-size:18px}.heading{margin-bottom:13px}.rail .panel,.page{padding:17px 15
 #frame .yt-panel .yt-help{font-size:12px}
 .yt-row .info{text-align:left}
 .yt-row .yt-photo img:not([src]){display:none}
+#searchBackup,.yt-quick{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+#searchBackup:not(:empty){padding-top:9px}
+#frame .yt-panel .yt-actions .yt-web-link{flex:2;min-width:0;white-space:normal;text-align:center;line-height:1.4}
+#frame .yt-actions .secondary{flex:0 0 auto}
+#frame .web-guide,#frame .yt-panel .yt-note{font-size:13px;line-height:1.65}
+#frame .yt-actions .primary{background:#df273d;color:#fff}
+@media(max-width:440px){#frame .yt-panel .yt-actions{flex-direction:column;align-items:stretch}#frame .yt-actions .secondary{min-height:38px}.yt-quick .text{font-size:12px}}
