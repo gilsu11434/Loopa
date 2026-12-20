@@ -118,7 +118,7 @@ async function start(id=s.current,autoplay=true,restart=false){
  if(s.current!==id||restart)s.position=0;
  s.current=id;
  if(!s.queue.includes(id))s.queue.push(id);
- if(autoplay && $('#frame iframe'))$('#frame iframe').remove();
+ if(autoplay && $('#frame iframe')){if($('#ytmount'))renderWeb();else $('#frame iframe').remove()}
  save();
  if(sourceId!==id||audio.error){
   unload();const token=generation;
@@ -180,13 +180,15 @@ $('#files').onchange=async e=>{
  toast(count+'곡 저장 완료'+(count<files.length?' · 저장 실패 '+(files.length-count)+'개, 여유 공간을 확인하세요.':''))
 };
 function normalize(raw){
- let url;const str=raw.trim();if(!str)throw Error('주소를 입력하세요.');
+ let url;const str=raw.trim();if(/^(youtube|유튜브)$/i.test(str))return new URL(ytHome);if(!str)throw Error('주소를 입력하세요.');
  try{url=new URL(/^[a-z][a-z0-9+.-]*:/i.test(str)?str:'https://'+str)}catch{throw Error('주소를 확인하세요.')}
  if(url.protocol!=='https:'||url.username||url.password||!url.hostname.includes('.'))throw Error('로그인 정보가 없는 HTTPS 주소만 사용할 수 있어요.');
+ if(url.hostname==='accounts.google.com')throw Error('웹 탭에서 YouTube 로그인 버튼을 이용하세요. 로그인 링크는 저장하지 않습니다.');
  if(s.filter&&/(^|\.)(doubleclick\.net|googlesyndication\.com|adnxs\.com|googleadservices\.com|adsrvr\.org|taboola\.com|outbrain\.com)$/i.test(url.hostname))throw Error('광고 주소를 차단했습니다.');
  return url
 }
 function addURL(url,title){
+ if(isYT(url))return openTab(url);
  let t=s.songs.find(t=>t.url===url.href);
  if(!t){let name=url.pathname.split('/').pop();try{name=decodeURIComponent(name)}catch{}
   t={id:uid(),type:'url',title:title.trim()||name||url.hostname,url:url.href,artist:url.hostname,art:'a'+s.songs.length%4+'.jpg'};insert(t)}
@@ -195,7 +197,7 @@ function addURL(url,title){
 function urlForm(kind,preset=''){
  let isAudio=kind==='url',isMark=kind==='bookmark';
  form(isAudio?'음원 URL 추가':isMark?'즐겨찾기 추가':'웹사이트 열기',
-  (isAudio?'<p>MP3, M4A 또는 호환되는 라디오 스트림의 직접 주소를 입력하세요. 일반 웹페이지와 로그인 전용 주소는 재생할 수 없어요.</p>':'')+
+  (isAudio?'<p>MP3, M4A 또는 호환되는 라디오 스트림의 직접 주소를 입력하세요. YouTube 링크는 웹 탭으로 연결됩니다.</p>':'')+
   field('주소','url','https://…',preset)+(isMark||isAudio?field('이름 (선택)','title','제목','',false):''),isAudio?'추가하고 재생':isMark?'저장':'열기',v=>{
    const url=normalize(v.url);
    if(isAudio)addURL(url,v.title);
@@ -206,16 +208,82 @@ function urlForm(kind,preset=''){
 function mark(u,title=''){
  s.marks=s.marks.filter(m=>m.url!==u.href);s.marks.unshift({url:u.href,title:title.trim()||u.hostname});save();marks()
 }
+// Keep sign-in on Google's site. Loopa never handles Google credentials or tokens.
+const ytHome='https://www.youtube.com/';
+const ytLogin='https://accounts.google.com/ServiceLogin?service=youtube&hl=ko&continue='+encodeURIComponent(ytHome);
+function isYT(u){
+ return ['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','www.youtu.be','www.youtube-nocookie.com','youtube-nocookie.com'].includes(u.hostname)
+}
+function ytMedia(u){
+ if(!isYT(u))return null;
+ const parts=u.pathname.split('/').filter(Boolean),params=u.searchParams;
+ let id='';
+ if(['youtu.be','www.youtu.be'].includes(u.hostname))id=parts[0];
+ else if(parts[0]==='watch')id=params.get('v');
+ else if(['shorts','live','embed','v'].includes(parts[0]))id=parts[1];
+ const video=/^[\w-]{11}$/.test(id||'');
+ const list=params.get('list');
+ const playlist=/^[\w-]{2,128}$/.test(list||'')&&(video||parts[0]==='playlist'||parts[1]==='videoseries');
+ if(!video&&!playlist)return null;
+ const player=new URL('https://www.youtube.com/embed/'+(video?id:'videoseries'));
+ player.searchParams.set('playsinline','1');
+ if(playlist)player.searchParams.set('list',list);
+ const time=params.get('t')||params.get('start')||'';
+ const hms=/^(?:(\d+)h)?(?:(\d+)m)?(\d+)s?$/.exec(time);
+ if(hms){
+  const seconds=Number(hms[1]||0)*3600+Number(hms[2]||0)*60+Number(hms[3]);
+  if(Number.isSafeInteger(seconds)&&seconds>0)player.searchParams.set('start',String(seconds))
+ }
+ return {src:player.href,label:video?'YouTube 영상':'YouTube 재생목록'}
+}
+function ytLink(label,href,cls='secondary'){
+ return `<a href="${esc(href)}" class="${cls}" target="_blank" rel="noopener noreferrer">${label}${icon('external')}</a>`
+}
+function ytPanel(u){
+ const media=ytMedia(u),home=['www.youtube.com','youtube.com','m.youtube.com'].includes(u.hostname)&&u.pathname==='/'&&!u.search;
+ const title=media?.label||(u.hostname==='music.youtube.com'?'YouTube Music':'YouTube');
+ const official=home?ytHome:u.href;
+ return `<article class="yt-panel">
+ <div class="stackline"><div class="item">${badge({url:ytHome})}${info({title,artist:u.hostname})}</div>${button('star','현재 탭 즐겨찾기','star')}</div>
+ ${media?'<div id="ytmount">'+button('ytPreview','Loopa에서 영상 열기','play','','secondary')+'</div>':''}
+ <div class="yt-actions">${ytLink(home?'YouTube 열기':'원본 열기',official,'primary')}${ytLink('YouTube 로그인',ytLogin,'secondary yt-login')}</div>
+ <form class="address yt-search" method="get" action="https://www.youtube.com/results" target="_blank" rel="noopener noreferrer">
+ ${icon('disc')}<input name="search_query" placeholder="YouTube에서 검색" aria-label="YouTube 검색어" required maxlength="300" autocomplete="off"><button aria-label="YouTube 검색">${icon('go')}</button></form>
+ <p>${media?'영상이 재생되지 않으면 ‘원본 열기’를 누르세요.':'홈과 검색 결과는 YouTube에서 열립니다. 영상 공유 링크를 위 주소창에 붙여 넣으면 여기서 재생할 수 있어요.'}</p>
+ <p class="yt-note">로그인은 Google에서 진행합니다. 로그인한 계정의 구독과 보관함은 YouTube 앱이나 로그인한 브라우저에서 확인하세요.</p>
+ </article>`
+}
+function ytPreview(){
+ const t=s.tabs.find(z=>z.id===s.tab), mount=$('#ytmount');
+ if(!t||!mount)return;
+ const media=ytMedia(new URL(t.url));if(!media)return;
+ const frame=document.createElement('iframe');
+ frame.title=media.label;
+ frame.referrerPolicy='strict-origin-when-cross-origin';
+ if(!frame.referrerPolicy)frame.referrerPolicy='origin';
+ frame.allow='encrypted-media; fullscreen; picture-in-picture';
+ frame.allowFullscreen=true;frame.src=media.src;
+ audio.pause();mount.textContent='';mount.append(frame)
+}
+function ytBar(){
+ return `<div class="yt-bar">${ytLink('YouTube 열기',ytHome,'text')}${ytLink('YouTube 로그인',ytLogin,'text on')}</div>`
+}
+function shortcut(m,i){
+ const u=new URL(m.url),contents=badge(m)+'<span>'+esc(m.title)+'</span>';
+ if(isYT(u)&&!ytMedia(u))return `<a class="short" href="${esc(u.href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(m.title)} 열기">${contents}</a>`;
+ return `<button class="short" aria-label="${esc(m.title)}" data-act="open" data-id="${i}">${contents}</button>`
+}
+
 function badge(m){
  const h=new URL(m.url).hostname;
- if(h==='www.youtube.com')return '<b class="badge" style="background:#ff3146;color:white">'+icon('play')+'</b>';
+ if(isYT(new URL(m.url)))return '<b class="badge" style="background:#ff3146;color:white">'+icon('play')+'</b>';
  if(h==='open.spotify.com')return '<b class="badge" style="background:#20d771;color:#092617"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M2 7q10-4 20 1M4 12q8-3 16 1M5 17q7-2.5 13 1"/></svg></b>';
  if(h==='soundcloud.com')return '<b class="badge" style="background:#ff751e;color:white">'+icon('wave')+'</b>';
  if(h==='music.apple.com')return '<b class="badge" style="background:linear-gradient(#ff7487,#ed2551);color:white">'+icon('music')+'</b>';
  return '<b class="badge on">'+esc(m.title[0].toUpperCase())+'</b>'
 }
 function marks(){
- $('#shortcuts').innerHTML=s.marks.slice(0,4).map((m,i)=>`<button class="short" aria-label="${esc(m.title)}" data-act="open" data-id="${i}">${badge(m)}<span>${esc(m.title)}</span></button>`).join('')+`<button class="short" data-act="bookmark"><b class="badge plus">${icon('plus')}</b><span>추가</span></button>`;
+ $('#shortcuts').innerHTML=s.marks.slice(0,4).map(shortcut).join('')+`<button class="short" data-act="bookmark"><b class="badge plus">${icon('plus')}</b><span>추가</span></button>`;
  $('#webmarks').innerHTML='<h3>웹 즐겨찾기</h3>'+s.marks.map((m,i)=>`<div class="stackline"><button class="item" data-act="open" data-id="${i}">${badge(m)}${info({...m,artist:new URL(m.url).hostname})}</button>${external(m.url)}${button('unmark','즐겨찾기 삭제','close',i)}</div>`).join('')
 }
 const external=url=>`<a class="icon" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="외부 브라우저에서 열기">${icon('external')}</a>`;
@@ -225,17 +293,34 @@ function openTab(url){
  if(!t){t={id:uid(),url:url.href};s.tabs.push(t)}
  s.tab=t.id;save();page('web')
 }
+function tabTitle(url){
+ const u=new URL(url),media=ytMedia(u);
+ if(media)return media.label+' · '+(u.searchParams.get('v')||u.searchParams.get('list')||u.pathname.split('/').filter(Boolean).pop()).slice(0,6);
+ return u.hostname.replace(/^www[.]/,'')
+}
 function renderWeb(){
  let t=s.tabs.find(t=>t.id===s.tab);
- $('#tabs').innerHTML=s.tabs.map(z=>`<div class="tab ${t===z?'active':''}">${button('tab',new URL(z.url).hostname,'',z.id,'tabName')}${button('closeTab','탭 닫기','close',z.id)}</div>`).join('');
+ $('#tabs').innerHTML=s.tabs.map(z=>`<div class="tab ${t===z?'active':''}">${button('tab',tabTitle(z.url),'',z.id,'tabName')}${button('closeTab','탭 닫기','close',z.id)}</div>`).join('');
  const frame=$('#frame');
+ const u=t?new URL(t.url):null;
+ const address=$('#web > form.address input');
+ address.value=t?.url||'';
+ address.onfocus=()=>address.select();
+ address.onblur=()=>{if(!address.value.trim()&&t)address.value=t.url};
+ address.autocomplete='off';
+ if(u&&isYT(u)){frame.innerHTML=ytPanel(u);marks();return}
+ if(u?.hostname==='accounts.google.com'){
+  frame.innerHTML=ytBar()+'<p>Google 계정 로그인은 공식 사이트에서 진행합니다.</p>';marks();return
+ }
  frame.innerHTML=t?`<div class="sub">${esc(t.url)}</div><div class="stackline"><div class="inline">${button('preview','앱에서 열기','globe','','secondary')}<a href="${esc(t.url)}" class="secondary" target="_blank" rel="noopener noreferrer">${icon('external')}브라우저로 열기</a></div>${button('star','현재 탭 즐겨찾기','star')}</div><p>앱 내 표시를 차단하는 사이트는 브라우저로 열어 주세요. 웹 탭은 처음 입력한 주소를 기억하며 다른 화면으로 이동하면 미리보기가 닫힙니다.</p>
  ${button('useStream','직접 음원 주소로 재생해 보기','music','','text on')}`:'<p>사이트 주소를 입력하거나 즐겨찾기를 선택하세요. MP3 등 음원 주소는 플레이어로 연결됩니다.</p>';
+ frame.insertAdjacentHTML('beforeend',ytBar());
  marks()
 }
 function preview(){
  let t=s.tabs.find(t=>t.id===s.tab);if(!t)return;
  let url=normalize(t.url);
+ if(isYT(url))return renderWeb();
  if(url.origin===location.origin)return window.open(url.href,'_blank','noopener,noreferrer');
  let frame=document.createElement('iframe');frame.title=url.hostname;frame.referrerPolicy='no-referrer';
  frame.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin');frame.allow='fullscreen';frame.src=url.href;
@@ -243,7 +328,7 @@ function preview(){
 }
 $$('.address').forEach(f=>f.onsubmit=e=>{
  e.preventDefault();let input=f.querySelector('input');
- try{let url=normalize(input.value);if(/\.(mp3|aac|wav|m4a|flac|ogg|opus|m3u8)$/i.test(url.pathname))addURL(url,'');else openTab(url);input.value=''}catch(e){toast(e.message)}
+ try{let url=normalize(input.value);if(/\.(mp3|aac|wav|m4a|flac|ogg|opus|m3u8)$/i.test(url.pathname))addURL(url,'');else openTab(url);if(!f.closest('#web'))input.value='';input.blur()}catch(e){toast(e.message)}
 });
 function listForm(track){
  form('재생목록 만들기',field('이름','title','예: 밤 산책'),'만들기',v=>{
@@ -281,7 +366,7 @@ function settings(){
  <p>입력한 주소가 주요 광고 도메인인 경우 열지 않습니다. 앱 안의 웹 미리보기는 팝업을 항상 제한합니다. 외부 사이트 내부 광고와 Safari에는 적용되지 않습니다.</p>
  <h3>오프라인 재생</h3><p id="offline">${offline}</p><p>기기에서 추가한 음악은 로컬에 저장됩니다. 원본 파일은 따로 보관하세요.</p>
  <h3>iPhone에서 사용하기</h3><p>Safari → 공유 → 홈 화면에 추가 → 웹 앱으로 열기 → 추가를 선택하세요. 홈 화면에서 실행하고 음악을 재생한 뒤 화면을 잠가 보세요. 잠금 화면 제어와 연속 재생은 iOS와 음원에 따라 달라집니다.</p>
- ${Item('restore','기본 연주곡 복원','music')}<div class="sub">Loopa 1.0.0</div>`);
+ ${Item('restore','기본 연주곡 복원','music')}<div class="sub">Loopa 1.1.0</div>`);
  $('#theme').onchange=e=>{s.light=!e.target.checked;save();render()};
  $('#ad').onchange=e=>{s.filter=e.target.checked;save()}
 }
@@ -332,10 +417,12 @@ document.addEventListener('click',e=>{
  case 'restore':for(let a of sample()){if(!byId(a.id))s.songs.push(a);if(!s.queue.includes(a.id))s.queue.push(a.id)}if(!s.current)start(s.queue[0],false);toast('기본 연주곡을 대기열에 추가했습니다.');break;
  case 'open':return openTab(normalize(s.marks[Number(id)].url));
  case 'unmark':s.marks.splice(Number(id),1);marks();break;
+ case 'newTab':s.tab='';save();renderWeb();$('#web > .address input').focus();return;
  case 'tab':s.tab=id;save();return renderWeb();
  case 'closeTab':s.tabs=s.tabs.filter(z=>z.id!==id);if(id===s.tab)s.tab=s.tabs[s.tabs.length-1]?.id||'';save();return renderWeb();
  case 'star':mark(normalize(s.tabs.find(t=>t.id===s.tab).url));toast('즐겨찾기에 저장했습니다.');return;
  case 'useStream':return urlForm('url',s.tabs.find(t=>t.id===s.tab).url);
+ case 'ytPreview':return ytPreview();
  case 'preview':return preview();
  }
  save();render()
@@ -346,4 +433,6 @@ function statusText(msg){offline=msg;if($('#offline'))$('#offline').textContent=
 if('serviceWorker' in navigator){
  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>statusText('앱 화면과 기본 연주곡 4곡이 저장되었습니다. 외부 음원은 인터넷 연결이 필요합니다.')).catch(()=>statusText('오프라인 저장에 실패했습니다. HTTPS 연결을 확인하세요.'));
 }else statusText('이 환경에서는 오프라인 저장을 지원하지 않습니다.');
+$('#web > .address').insertAdjacentHTML('afterend','<div class="tab-tools">'+button('newTab','새 탭','plus','','text')+'</div>');
+$('#shortcuts').insertAdjacentHTML('afterend','<div class="yt-quick">'+ytLink('YouTube 로그인',ytLogin,'text on')+'</div>');
 marks();page('player');if(current()&&current().type!=='url')start(s.current,false);

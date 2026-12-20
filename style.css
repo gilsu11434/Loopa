@@ -90,3 +90,29 @@ h2{font-size:18px}.heading{margin-bottom:13px}.rail .panel,.page{padding:17px 15
 }
 @media(max-width:365px){.short{font-size:9.5px}.row .item{gap:7px}.row .num{width:16px}.row .item img{width:39px;height:39px}.page .stackline{flex-wrap:wrap}.page .stackline .item{min-width:45%}}
 #seek::-webkit-slider-thumb{-webkit-appearance:none}
+.yt-panel{border-radius:18px;border:1px solid var(--border);padding:18px 20px;background:var(--sub)}
+.yt-panel .stackline{border:none;padding:0;margin-bottom:16px;flex-wrap:nowrap}
+.yt-actions,.yt-bar,.yt-quick{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.yt-quick{justify-content:flex-end;margin:12px 0 -8px}
+.yt-quick svg,.yt-bar svg,.yt-actions svg{width:16px;height:16px}
+.yt-actions .primary,.yt-actions .secondary{flex:1;min-height:46px;min-width:0}
+.yt-panel .primary{background:#f6384a;color:white}
+.yt-panel .primary:hover{background:#d7223a}
+.yt-search{margin-top:16px}
+.yt-bar{padding:12px 0;border-bottom:1px solid var(--border);justify-content:space-between}
+#frame .yt-note{margin-bottom:0;font-size:13px;border-top:1px solid var(--border);padding-top:12px}
+#ytmount{margin:6px 0 14px}
+#ytmount .secondary{min-height:75px;width:100%;color:var(--accent);background:var(--tint)}
+#frame #ytmount iframe{display:block;min-width:200px;min-height:200px;aspect-ratio:16/9;height:auto;background:#000;border:none;margin:0}
+@media(max-width:480px){
+.yt-panel{padding:14px 12px}.yt-actions{gap:8px}.yt-actions .primary,.yt-actions .secondary{font-size:13px;padding:10px 7px;gap:4px}
+.yt-panel .badge{width:40px;height:40px}
+#frame .yt-panel p{font-size:13px}
+}
+@media(max-width:365px){.yt-actions{flex-direction:column;align-items:stretch}.yt-panel .stackline .item{min-width:0}}
+@supports not (aspect-ratio:1){.yt-actions a+a{margin-left:8px}#frame #ytmount iframe{height:340px}}
+.tab-tools{float:right;display:flex;margin:12px 0 6px 10px}
+#tabs{min-height:30px}#frame{clear:both}
+#web>.address input{font-size:16px;text-overflow:ellipsis}
+#tabs .tab{padding:2px 4px 2px 10px;max-width:100%;min-width:0}
+#tabs .tabName{padding:5px 0}
